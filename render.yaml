@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: quy99-web
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true

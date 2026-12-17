@@ -1,0 +1,12 @@
+{
+  "name": "zzzc-pro-clone",
+  "version": "1.0.0",
+  "description": "Web app cloned identically from vuong98.fun",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
