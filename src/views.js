@@ -661,8 +661,8 @@ function renderSettingsPage({ settings, alert }) {
         <div class="card-body">
             <div class="settings-actions">
                 <a href="/Video/AddVideo" class="settings-action-btn">
-                    <i class="fas fa-video"></i>
-                    <span>Thêm Video</span>
+                    <i class="fas fa-piggy-bank"></i>
+                    <span>Thêm link Điểm danh heo</span>
                 </a>
                 <a href="/Link/AddLink" class="settings-action-btn">
                     <i class="fas fa-link"></i>
@@ -970,19 +970,38 @@ function renderSettingsPage({ settings, alert }) {
 }
 
 function renderAddVideoPage({ videos, alert }) {
-  const listHtml = videos.length === 0
-    ? `<p class="empty-message">Chưa có video nào.</p>`
+  const items = (videos || []).map(v =>
+    typeof v === 'string' ? { url: v, note: '' } : { url: v?.url || '', note: v?.note || '' }
+  );
+
+  const listHtml = items.length === 0
+    ? `<p class="empty-message">Chưa có link Điểm danh heo nào.</p>`
     : `
       <div class="action-buttons mb-3">
-          <a href="/Video/DeleteAllVideos" class="btn btn-action btn-danger-custom" onclick="return confirm('Bạn có chắc muốn xoá tất cả video?')">
+          <a href="/Video/DeleteAllVideos" class="btn btn-action btn-danger-custom" onclick="return confirm('Bạn có chắc muốn xoá tất cả link Điểm danh heo?')">
               <i class="fas fa-trash"></i> Xoá tất cả
           </a>
       </div>
+      <div class="heo-list-header">
+          <div class="heo-col-link">Link</div>
+          <div class="heo-col-note">Ghi chú</div>
+          <div class="heo-col-actions"></div>
+      </div>
       <div id="videoList" class="video-list">
-          ${videos.map((v, idx) => `
-          <div class="video-item">
-              <a href="${esc(v)}" target="_blank" class="video-url"><i class="fas fa-play-circle"></i> ${esc(v)}</a>
-              <a href="/Video/DeleteVideo?index=${idx}" class="btn btn-sm btn-danger-custom">
+          ${items.map((item, idx) => `
+          <div class="heo-item">
+              <form method="post" action="/Video/UpdateVideo" class="heo-edit-form">
+                  <input type="hidden" name="index" value="${idx}">
+                  <input type="text" name="url" class="form-control heo-input-link" value="${esc(item.url)}" placeholder="Link..." required>
+                  <input type="text" name="note" class="form-control heo-input-note" value="${esc(item.note)}" placeholder="Ghi chú...">
+                  <button type="submit" class="btn btn-sm btn-accent" title="Lưu thay đổi">
+                      <i class="fas fa-save"></i>
+                  </button>
+              </form>
+              <a href="${esc(item.url)}" target="_blank" class="btn btn-sm btn-open-link" title="Mở link">
+                  <i class="fas fa-external-link-alt"></i>
+              </a>
+              <a href="/Video/DeleteVideo?index=${idx}" class="btn btn-sm btn-danger-custom" title="Xoá">
                   <i class="fas fa-trash"></i>
               </a>
           </div>`).join('')}
@@ -993,17 +1012,79 @@ function renderAddVideoPage({ videos, alert }) {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
+<style>
+    .heo-list-header {
+        display: flex;
+        gap: 6px;
+        padding: 0 12px 6px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-muted);
+    }
+    .heo-col-link { flex: 1.4; min-width: 0; }
+    .heo-col-note { flex: 1; min-width: 0; }
+    .heo-col-actions { width: 96px; flex: 0 0 auto; }
+    .heo-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        background-color: var(--secondary-color);
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+    }
+    .heo-edit-form {
+        display: flex;
+        flex: 1;
+        gap: 6px;
+        align-items: center;
+        margin: 0;
+        min-width: 0;
+    }
+    .heo-input-link {
+        flex: 1.4;
+        min-width: 0;
+        font-size: 14px;
+        padding: 5px 8px;
+    }
+    .heo-input-note {
+        flex: 1;
+        min-width: 0;
+        font-size: 14px;
+        padding: 5px 8px;
+    }
+    .heo-item .btn-sm {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    .btn-open-link {
+        background-color: var(--secondary-color);
+        border: 1px solid var(--border-color);
+        color: var(--accent-color);
+    }
+    @media (max-width: 480px) {
+        .heo-list-header { display: none; }
+        .heo-item { flex-wrap: wrap; }
+        .heo-edit-form { flex-wrap: wrap; width: 100%; }
+        .heo-input-link, .heo-input-note { flex: 1 1 100%; }
+    }
+</style>
+
 <div class="container mt-4">
     ${renderAlert(alert)}
     <div class="card mb-3">
         <div class="card-header">
-            <i class="fas fa-video"></i> Thêm Nhiều Video
+            <i class="fas fa-piggy-bank"></i> Thêm link Điểm danh heo
         </div>
         <div class="card-body">
             <form method="post" action="/Video/SaveVideos">
                 <div class="mb-3">
                     <label class="form-label">Danh sách link (mỗi link 1 dòng)</label>
-                    <textarea name="videos" rows="6" class="form-control" placeholder="https://lite.tiktok.com/...&#10;https://lite.tiktok.com/..."></textarea>
+                    <textarea name="videos" rows="5" class="form-control" placeholder="https://lite.tiktok.com/...&#10;https://lite.tiktok.com/..." required></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Ghi chú cho từng link (mỗi dòng tương ứng với 1 link ở trên)</label>
+                    <textarea name="notes" rows="5" class="form-control" placeholder="Ghi chú link 1...&#10;Ghi chú link 2..."></textarea>
                 </div>
                 <button type="submit" class="btn btn-accent w-100">
                     <i class="fas fa-save"></i> Lưu Danh Sách
@@ -1014,7 +1095,7 @@ function renderAddVideoPage({ videos, alert }) {
 
     <div class="card mb-3">
         <div class="card-header">
-            <i class="fas fa-list"></i> Danh sách Video
+            <i class="fas fa-list"></i> Danh sách link Điểm danh heo
         </div>
         <div class="card-body">
             ${listHtml}
@@ -1028,11 +1109,26 @@ function renderAddVideoPage({ videos, alert }) {
     </div>
 </div>`;
 
-  return renderLayout({ title: 'Thêm Video', body });
+  const extraScripts = `
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            setTimeout(function() {
+                document.querySelectorAll('.alert-custom').forEach(function(alert) {
+                    alert.style.display = 'none';
+                });
+            }, 3000);
+        });
+    </script>`;
+
+  return renderLayout({ title: 'Thêm link Điểm danh heo', body, extraScripts });
 }
 
 function renderAddLinkPage({ links, alert }) {
-  const listHtml = links.length === 0
+  const items = (links || []).map(l =>
+    typeof l === 'string' ? { url: l, note: '' } : { url: l?.url || '', note: l?.note || '' }
+  );
+
+  const listHtml = items.length === 0
     ? `<p class="empty-message">Chưa có link nào.</p>`
     : `
       <div class="action-buttons mb-3">
@@ -1044,21 +1140,94 @@ function renderAddLinkPage({ links, alert }) {
           </button>
       </div>
       <div id="copyFeedback" class="copy-feedback text-center mb-2">Đã copy tất cả link!</div>
+      <div class="link-note-header">
+          <div class="link-col-url">Link</div>
+          <div class="link-col-note">Ghi chú</div>
+          <div class="link-col-actions"></div>
+      </div>
       <div class="link-list">
-          ${links.map((link, idx) => `
-          <div class="link-item">
-              <a href="${esc(link)}" target="_blank" class="link-url">${esc(link)}</a>
-              <a href="/Link/DeleteLink?index=${idx}" class="btn btn-sm btn-danger-custom">
+          ${items.map((item, idx) => `
+          <div class="link-note-item">
+              <form method="post" action="/Link/UpdateLink" class="link-note-form">
+                  <input type="hidden" name="index" value="${idx}">
+                  <input type="text" name="url" class="form-control link-input-url" value="${esc(item.url)}" placeholder="Link..." required>
+                  <input type="text" name="note" class="form-control link-input-note" value="${esc(item.note)}" placeholder="Ghi chú...">
+                  <button type="submit" class="btn btn-sm btn-accent" title="Lưu thay đổi">
+                      <i class="fas fa-save"></i>
+                  </button>
+              </form>
+              <a href="${esc(item.url)}" target="_blank" class="btn btn-sm btn-open-link" title="Mở link">
+                  <i class="fas fa-external-link-alt"></i>
+              </a>
+              <a href="/Link/DeleteLink?index=${idx}" class="btn btn-sm btn-danger-custom" title="Xoá">
                   <i class="fas fa-trash"></i>
               </a>
           </div>`).join('')}
       </div>
-      <textarea id="allLinksText" style="position: absolute; left: -9999px;">${esc(links.join('\n'))}</textarea>`;
+      <textarea id="allLinksText" style="position: absolute; left: -9999px;">${esc(items.map(i => i.url).join('\n'))}</textarea>`;
 
   const body = `
 <link rel="stylesheet" href="/css/modern-style.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+    .link-note-header {
+        display: flex;
+        gap: 6px;
+        padding: 0 12px 6px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-muted);
+    }
+    .link-col-url { flex: 1.4; min-width: 0; }
+    .link-col-note { flex: 1; min-width: 0; }
+    .link-col-actions { width: 96px; flex: 0 0 auto; }
+    .link-note-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        background-color: var(--secondary-color);
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+    }
+    .link-note-form {
+        display: flex;
+        flex: 1;
+        gap: 6px;
+        align-items: center;
+        margin: 0;
+        min-width: 0;
+    }
+    .link-input-url {
+        flex: 1.4;
+        min-width: 0;
+        font-size: 14px;
+        padding: 5px 8px;
+    }
+    .link-input-note {
+        flex: 1;
+        min-width: 0;
+        font-size: 14px;
+        padding: 5px 8px;
+    }
+    .link-note-item .btn-sm {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    .btn-open-link {
+        background-color: var(--secondary-color);
+        border: 1px solid var(--border-color);
+        color: var(--accent-color);
+    }
+    @media (max-width: 480px) {
+        .link-note-header { display: none; }
+        .link-note-item { flex-wrap: wrap; }
+        .link-note-form { flex-wrap: wrap; width: 100%; }
+        .link-input-url, .link-input-note { flex: 1 1 100%; }
+    }
+</style>
 
 <div class="container mt-4">
     ${renderAlert(alert)}
@@ -1069,8 +1238,12 @@ function renderAddLinkPage({ links, alert }) {
         <div class="card-body">
             <form method="post" action="/Link/SaveLink">
                 <div class="mb-3">
-                    <label class="form-label">Link</label>
-                    <input type="text" name="link" class="form-control" placeholder="Nhập link" required>
+                    <label class="form-label">Danh sách link (mỗi link 1 dòng)</label>
+                    <textarea name="link" rows="5" class="form-control" placeholder="https://lite.tiktok.com/...&#10;https://lite.tiktok.com/..." required></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Ghi chú cho từng link (mỗi dòng tương ứng với 1 link ở trên)</label>
+                    <textarea name="notes" rows="5" class="form-control" placeholder="Ghi chú link 1...&#10;Ghi chú link 2..."></textarea>
                 </div>
                 <button type="submit" class="btn btn-accent w-100">
                     <i class="fas fa-save"></i> Lưu Link

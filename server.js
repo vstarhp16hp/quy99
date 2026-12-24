@@ -288,11 +288,34 @@ async function handleRequest(req, res) {
   if (pathname === '/Video/SaveVideos' && method === 'POST') {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
-    const newItems = parseLines(form.videos);
+    const rawUrls = String(form.videos || '').split(/\r?\n/);
+    const rawNotes = String(form.notes || '').split(/\r?\n/);
+    const newItems = [];
+    for (let i = 0; i < rawUrls.length; i++) {
+      const urlVal = rawUrls[i].trim();
+      if (!urlVal) continue;
+      const noteVal = (rawNotes[i] || '').trim();
+      newItems.push({ url: urlVal, note: noteVal });
+    }
     const list = store.getList('videos');
     list.push(...newItems);
     store.saveList('videos', list);
-    session.alert = { type: 'success', message: `Đã lưu ${newItems.length} video!` };
+    session.alert = { type: 'success', message: `Đã lưu ${newItems.length} link Điểm danh heo!` };
+    return redirect(res, '/Video/AddVideo');
+  }
+
+  if (pathname === '/Video/UpdateVideo' && method === 'POST') {
+    if (!requireAuth(settings, session, res)) return;
+    const form = parseFormBody(await readRequestBody(req));
+    const idx = Number(form.index);
+    const urlVal = (form.url || '').trim();
+    const noteVal = (form.note || '').trim();
+    const list = store.getList('videos');
+    if (Number.isInteger(idx) && idx >= 0 && idx < list.length && urlVal) {
+      list[idx] = { url: urlVal, note: noteVal };
+      store.saveList('videos', list);
+      session.alert = { type: 'success', message: 'Đã cập nhật link Điểm danh heo!' };
+    }
     return redirect(res, '/Video/AddVideo');
   }
 
@@ -310,7 +333,7 @@ async function handleRequest(req, res) {
   if (pathname === '/Video/DeleteAllVideos' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     store.saveList('videos', []);
-    session.alert = { type: 'success', message: 'Đã xoá tất cả video!' };
+    session.alert = { type: 'success', message: 'Đã xoá tất cả link Điểm danh heo!' };
     return redirect(res, '/Video/AddVideo');
   }
 
@@ -326,12 +349,35 @@ async function handleRequest(req, res) {
   if (pathname === '/Link/SaveLink' && method === 'POST') {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
-    const link = (form.link || '').trim();
-    if (link) {
+    const rawUrls = String(form.link || '').split(/\r?\n/);
+    const rawNotes = String(form.notes || '').split(/\r?\n/);
+    const newItems = [];
+    for (let i = 0; i < rawUrls.length; i++) {
+      const urlVal = rawUrls[i].trim();
+      if (!urlVal) continue;
+      const noteVal = (rawNotes[i] || '').trim();
+      newItems.push({ url: urlVal, note: noteVal });
+    }
+    if (newItems.length > 0) {
       const list = store.getList('links');
-      list.push(link);
+      list.push(...newItems);
       store.saveList('links', list);
-      session.alert = { type: 'success', message: 'Đã lưu link!' };
+      session.alert = { type: 'success', message: `Đã lưu ${newItems.length} link!` };
+    }
+    return redirect(res, '/Link/AddLink');
+  }
+
+  if (pathname === '/Link/UpdateLink' && method === 'POST') {
+    if (!requireAuth(settings, session, res)) return;
+    const form = parseFormBody(await readRequestBody(req));
+    const idx = Number(form.index);
+    const urlVal = (form.url || '').trim();
+    const noteVal = (form.note || '').trim();
+    const list = store.getList('links');
+    if (Number.isInteger(idx) && idx >= 0 && idx < list.length && urlVal) {
+      list[idx] = { url: urlVal, note: noteVal };
+      store.saveList('links', list);
+      session.alert = { type: 'success', message: 'Đã cập nhật link!' };
     }
     return redirect(res, '/Link/AddLink');
   }
@@ -500,7 +546,14 @@ async function handleRequest(req, res) {
       res.end('Không có video nào trong file.');
       return;
     }
-    return redirect(res, pickRandom(videos));
+    const picked = pickRandom(videos);
+    const targetUrl = typeof picked === 'string' ? picked : picked?.url;
+    if (!targetUrl) {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Không có video nào trong file.');
+      return;
+    }
+    return redirect(res, targetUrl);
   }
 
   if (pathname === '/Home/GetRandomVideo' && method === 'GET') {
