@@ -3,6 +3,11 @@ const path = require('node:path');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
+const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
+const UPSTASH_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+const KEY_PREFIX = (process.env.UPSTASH_KEY_PREFIX || 'quy99:').trim();
+const USE_UPSTASH = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
+
 const DEFAULT_SETTINGS = {
   mailReadMode: 'OAuth2',
   enablePasswordProtection: false,
@@ -37,17 +42,21 @@ const DEFAULT_LITE10_VIDEOS = [
   'https://lite.tiktok.com/t/ZSBBJbwQ7/'
 ];
 
+function getStorageMode() {
+  return USE_UPSTASH ? 'upstash' : 'local';
+}
+
 function ensureDir() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
 }
 
-function readJson(filename, fallback) {
+function readLocalJson(filename, fallback) {
   ensureDir();
   const filePath = path.join(DATA_DIR, filename);
   if (!fs.existsSync(filePath)) {
-    writeJson(filename, fallback);
+    writeLocalJson(filename, fallback);
     return structuredClone(fallback);
   }
   try {
@@ -58,14 +67,59 @@ function readJson(filename, fallback) {
   }
 }
 
-function writeJson(filename, data) {
+function writeLocalJson(filename, data) {
   ensureDir();
   const filePath = path.join(DATA_DIR, filename);
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
 }
 
-function getSettings() {
-  const saved = readJson('settings.json', DEFAULT_SETTINGS);
+async function upstashCommand(command) {
+  const res = await fetch(UPSTASH_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${UPSTASH_TOKEN}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(command)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Upstash HTTP ${res.status}: ${errText}`);
+  }
+
+  const data = await res.json();
+  if (data.error) {
+    throw new Error(`Upstash error: ${data.error}`);
+  }
+  return data.result;
+}
+
+async function readKey(name, fallback) {
+  if (!USE_UPSTASH) {
+    return readLocalJson(`${name}.json`, fallback);
+  }
+  const raw = await upstashCommand(['GET', `${KEY_PREFIX}${name}`]);
+  if (raw === null || raw === undefined) {
+    return structuredClone(fallback);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return structuredClone(fallback);
+  }
+}
+
+async function writeKey(name, data) {
+  if (!USE_UPSTASH) {
+    writeLocalJson(`${name}.json`, data);
+    return;
+  }
+  await upstashCommand(['SET', `${KEY_PREFIX}${name}`, JSON.stringify(data)]);
+}
+
+async function getSettings() {
+  const saved = await readKey('settings', DEFAULT_SETTINGS);
   return {
     ...DEFAULT_SETTINGS,
     ...saved,
@@ -76,8 +130,8 @@ function getSettings() {
   };
 }
 
-function saveSettings(partial) {
-  const current = getSettings();
+async function saveSettings(partial) {
+  const current = await getSettings();
   const next = {
     ...current,
     ...partial,
@@ -86,20 +140,22 @@ function saveSettings(partial) {
       ...(partial.sectionOrder || {})
     }
   };
-  writeJson('settings.json', next);
+  await writeKey('settings', next);
   return next;
 }
 
-function getList(name) {
-  return readJson(`${name}.json`, []);
+async function getList(name) {
+  const data = await readKey(name, []);
+  return Array.isArray(data) ? data : [];
 }
 
-function saveList(name, list) {
-  writeJson(`${name}.json`, list);
+async function saveList(name, list) {
+  await writeKey(name, list);
   return list;
 }
 
 module.exports = {
+  getStorageMode,
   getSettings,
   saveSettings,
   getList,

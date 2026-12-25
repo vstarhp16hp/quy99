@@ -153,7 +153,7 @@ async function handleRequest(req, res) {
   const method = req.method.toUpperCase();
 
   if (method === 'GET' && pathname === '/health') {
-    return sendJson(res, { ok: true });
+    return sendJson(res, { ok: true, storage: store.getStorageMode() });
   }
 
   if (method === 'GET' && serveStatic(pathname, res)) {
@@ -161,7 +161,7 @@ async function handleRequest(req, res) {
   }
 
   const session = getOrCreateSession(req, res);
-  const settings = store.getSettings();
+  const settings = await store.getSettings();
 
   // Auth routes
   if (pathname === '/Login') {
@@ -196,8 +196,10 @@ async function handleRequest(req, res) {
   // Protected pages & APIs
   if (pathname === '/' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    const linkGroups = store.getList('linkgroups');
-    const kichdiemList = store.getList('kichdiem');
+    const [linkGroups, kichdiemList] = await Promise.all([
+      store.getList('linkgroups'),
+      store.getList('kichdiem')
+    ]);
     return sendHtml(
       res,
       views.renderHomePage({
@@ -221,7 +223,7 @@ async function handleRequest(req, res) {
   if (pathname === '/Settings/SaveMailSettings' && method === 'POST') {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
-    store.saveSettings({ mailReadMode: form.MailReadMode || 'OAuth2' });
+    await store.saveSettings({ mailReadMode: form.MailReadMode || 'OAuth2' });
     session.alert = { type: 'success', message: 'Đã lưu cài đặt đọc mail!' };
     return redirect(res, '/Settings');
   }
@@ -234,7 +236,7 @@ async function handleRequest(req, res) {
     if (form.Password && form.Password.trim() !== '') {
       next.password = form.Password.trim();
     }
-    store.saveSettings(next);
+    await store.saveSettings(next);
     if (enabled) {
       session.authenticated = true;
     }
@@ -245,7 +247,7 @@ async function handleRequest(req, res) {
   if (pathname === '/Settings/SaveICloud' && method === 'POST') {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
-    store.saveSettings({
+    await store.saveSettings({
       icloudAccount: (form.account || '').trim(),
       icloudPassword: (form.password || '').trim()
     });
@@ -256,7 +258,7 @@ async function handleRequest(req, res) {
   if (pathname === '/Settings/SaveDisplaySettings' && method === 'POST') {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
-    store.saveSettings({
+    await store.saveSettings({
       showVideoList: form.ShowVideoList === 'true',
       showRegularVideo: form.ShowRegularVideo === 'true',
       showLiteVideo: form.ShowLiteVideo === 'true',
@@ -281,7 +283,7 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     return sendHtml(
       res,
-      views.renderAddVideoPage({ videos: store.getList('videos'), alert: popAlert(session) })
+      views.renderAddVideoPage({ videos: await store.getList('videos'), alert: popAlert(session) })
     );
   }
 
@@ -297,9 +299,9 @@ async function handleRequest(req, res) {
       const noteVal = (rawNotes[i] || '').trim();
       newItems.push({ url: urlVal, note: noteVal });
     }
-    const list = store.getList('videos');
+    const list = await store.getList('videos');
     list.push(...newItems);
-    store.saveList('videos', list);
+    await store.saveList('videos', list);
     session.alert = { type: 'success', message: `Đã lưu ${newItems.length} link Điểm danh heo!` };
     return redirect(res, '/Video/AddVideo');
   }
@@ -310,10 +312,10 @@ async function handleRequest(req, res) {
     const idx = Number(form.index);
     const urlVal = (form.url || '').trim();
     const noteVal = (form.note || '').trim();
-    const list = store.getList('videos');
+    const list = await store.getList('videos');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length && urlVal) {
       list[idx] = { url: urlVal, note: noteVal };
-      store.saveList('videos', list);
+      await store.saveList('videos', list);
       session.alert = { type: 'success', message: 'Đã cập nhật link Điểm danh heo!' };
     }
     return redirect(res, '/Video/AddVideo');
@@ -322,17 +324,17 @@ async function handleRequest(req, res) {
   if (pathname === '/Video/DeleteVideo' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     const idx = Number(url.searchParams.get('index'));
-    const list = store.getList('videos');
+    const list = await store.getList('videos');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
       list.splice(idx, 1);
-      store.saveList('videos', list);
+      await store.saveList('videos', list);
     }
     return redirect(res, '/Video/AddVideo');
   }
 
   if (pathname === '/Video/DeleteAllVideos' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    store.saveList('videos', []);
+    await store.saveList('videos', []);
     session.alert = { type: 'success', message: 'Đã xoá tất cả link Điểm danh heo!' };
     return redirect(res, '/Video/AddVideo');
   }
@@ -342,7 +344,7 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     return sendHtml(
       res,
-      views.renderAddLinkPage({ links: store.getList('links'), alert: popAlert(session) })
+      views.renderAddLinkPage({ links: await store.getList('links'), alert: popAlert(session) })
     );
   }
 
@@ -359,9 +361,9 @@ async function handleRequest(req, res) {
       newItems.push({ url: urlVal, note: noteVal });
     }
     if (newItems.length > 0) {
-      const list = store.getList('links');
+      const list = await store.getList('links');
       list.push(...newItems);
-      store.saveList('links', list);
+      await store.saveList('links', list);
       session.alert = { type: 'success', message: `Đã lưu ${newItems.length} link!` };
     }
     return redirect(res, '/Link/AddLink');
@@ -373,10 +375,10 @@ async function handleRequest(req, res) {
     const idx = Number(form.index);
     const urlVal = (form.url || '').trim();
     const noteVal = (form.note || '').trim();
-    const list = store.getList('links');
+    const list = await store.getList('links');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length && urlVal) {
       list[idx] = { url: urlVal, note: noteVal };
-      store.saveList('links', list);
+      await store.saveList('links', list);
       session.alert = { type: 'success', message: 'Đã cập nhật link!' };
     }
     return redirect(res, '/Link/AddLink');
@@ -385,17 +387,17 @@ async function handleRequest(req, res) {
   if (pathname === '/Link/DeleteLink' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     const idx = Number(url.searchParams.get('index'));
-    const list = store.getList('links');
+    const list = await store.getList('links');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
       list.splice(idx, 1);
-      store.saveList('links', list);
+      await store.saveList('links', list);
     }
     return redirect(res, '/Link/AddLink');
   }
 
   if (pathname === '/Link/DeleteAllLinks' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    store.saveList('links', []);
+    await store.saveList('links', []);
     session.alert = { type: 'success', message: 'Đã xoá tất cả link!' };
     return redirect(res, '/Link/AddLink');
   }
@@ -405,7 +407,7 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     return sendHtml(
       res,
-      views.renderAddAccountPage({ accounts: store.getList('accounts'), alert: popAlert(session) })
+      views.renderAddAccountPage({ accounts: await store.getList('accounts'), alert: popAlert(session) })
     );
   }
 
@@ -413,9 +415,9 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
     const items = parseLines(form.accounts);
-    const list = store.getList('accounts');
+    const list = await store.getList('accounts');
     list.push(...items);
-    store.saveList('accounts', list);
+    await store.saveList('accounts', list);
     session.alert = { type: 'success', message: `Đã lưu ${items.length} tài khoản!` };
     return redirect(res, '/Account/AddAccount');
   }
@@ -423,10 +425,10 @@ async function handleRequest(req, res) {
   if (pathname === '/Account/DeleteAccount' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     const idx = Number(url.searchParams.get('index'));
-    const list = store.getList('accounts');
+    const list = await store.getList('accounts');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
       list.splice(idx, 1);
-      store.saveList('accounts', list);
+      await store.saveList('accounts', list);
     }
     return redirect(res, '/Account/AddAccount');
   }
@@ -436,7 +438,7 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     return sendHtml(
       res,
-      views.renderAddLinkGroupPage({ linkGroups: store.getList('linkgroups'), alert: popAlert(session) })
+      views.renderAddLinkGroupPage({ linkGroups: await store.getList('linkgroups'), alert: popAlert(session) })
     );
   }
 
@@ -444,9 +446,9 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
     const items = parseLines(form.links);
-    const list = store.getList('linkgroups');
+    const list = await store.getList('linkgroups');
     list.push(...items);
-    store.saveList('linkgroups', list);
+    await store.saveList('linkgroups', list);
     session.alert = { type: 'success', message: `Đã lưu ${items.length} link nhóm!` };
     return redirect(res, '/LinkGroup/AddLinkGroup');
   }
@@ -455,10 +457,10 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
     const idx = Number(form.index);
-    const list = store.getList('linkgroups');
+    const list = await store.getList('linkgroups');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length && form.value && form.value.trim()) {
       list[idx] = form.value.trim();
-      store.saveList('linkgroups', list);
+      await store.saveList('linkgroups', list);
       session.alert = { type: 'success', message: 'Đã cập nhật link nhóm!' };
     }
     return redirect(res, '/LinkGroup/AddLinkGroup');
@@ -467,17 +469,17 @@ async function handleRequest(req, res) {
   if (pathname === '/LinkGroup/DeleteLinkGroup' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     const idx = Number(url.searchParams.get('index'));
-    const list = store.getList('linkgroups');
+    const list = await store.getList('linkgroups');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
       list.splice(idx, 1);
-      store.saveList('linkgroups', list);
+      await store.saveList('linkgroups', list);
     }
     return redirect(res, '/LinkGroup/AddLinkGroup');
   }
 
   if (pathname === '/LinkGroup/DeleteAllLinkGroups' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    store.saveList('linkgroups', []);
+    await store.saveList('linkgroups', []);
     session.alert = { type: 'success', message: 'Đã xoá tất cả link nhóm!' };
     return redirect(res, '/LinkGroup/AddLinkGroup');
   }
@@ -487,7 +489,7 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     return sendHtml(
       res,
-      views.renderKichdiemPage({ accounts: store.getList('kichdiem'), alert: popAlert(session) })
+      views.renderKichdiemPage({ accounts: await store.getList('kichdiem'), alert: popAlert(session) })
     );
   }
 
@@ -495,9 +497,9 @@ async function handleRequest(req, res) {
     if (!requireAuth(settings, session, res)) return;
     const form = parseFormBody(await readRequestBody(req));
     const items = parseLines(form.accounts);
-    const list = store.getList('kichdiem');
+    const list = await store.getList('kichdiem');
     list.push(...items);
-    store.saveList('kichdiem', list);
+    await store.saveList('kichdiem', list);
     session.alert = { type: 'success', message: `Đã lưu ${items.length} tài khoản kích điểm!` };
     return redirect(res, '/Kichdiem');
   }
@@ -505,10 +507,10 @@ async function handleRequest(req, res) {
   if (pathname === '/Kichdiem/DeleteAccount' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
     const idx = Number(url.searchParams.get('index'));
-    const list = store.getList('kichdiem');
+    const list = await store.getList('kichdiem');
     if (Number.isInteger(idx) && idx >= 0 && idx < list.length) {
       list.splice(idx, 1);
-      store.saveList('kichdiem', list);
+      await store.saveList('kichdiem', list);
     }
     return redirect(res, '/Kichdiem');
   }
@@ -516,31 +518,31 @@ async function handleRequest(req, res) {
   // Home action endpoints
   if (pathname === '/Home/GetAccount' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    const accounts = store.getList('accounts');
+    const accounts = await store.getList('accounts');
     if (accounts.length === 0) {
       session.alert = { type: 'error', message: 'Kho tài khoản đang trống. Vui lòng thêm tài khoản trong Settings!' };
       return redirect(res, '/');
     }
     session.currentAccount = accounts.shift();
-    store.saveList('accounts', accounts);
+    await store.saveList('accounts', accounts);
     return redirect(res, '/');
   }
 
   if (pathname === '/Home/GetKichDiem' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    const pool = store.getList('kichdiem');
+    const pool = await store.getList('kichdiem');
     if (pool.length === 0) {
       session.alert = { type: 'error', message: 'Kho tài khoản kích điểm đang trống!' };
       return redirect(res, '/');
     }
     session.kichdiemAccount = pool.shift();
-    store.saveList('kichdiem', pool);
+    await store.saveList('kichdiem', pool);
     return redirect(res, '/');
   }
 
   if (pathname === '/Home/GetVideoFromFile' && method === 'GET') {
     if (!requireAuth(settings, session, res)) return;
-    const videos = store.getList('videos');
+    const videos = await store.getList('videos');
     if (videos.length === 0) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Không có video nào trong file.');
